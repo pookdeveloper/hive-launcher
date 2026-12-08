@@ -182,7 +182,7 @@ final class Switcher {
     /// Launches the app if needed, otherwise brings it to the front.
     private func activate(_ app: LaunchableApp, moveMouse: Bool) {
         NSWorkspace.shared.openApplication(at: app.url, configuration: .init()) { running, error in
-            if let error { NSLog("GridLauncher: failed to open \(app.url.path): \(error)") }
+            if let error { NSLog("HiveLauncher: failed to open \(app.url.path): \(error)") }
             guard moveMouse, let running else { return }
             DispatchQueue.main.async { MouseMover.moveToFrontWindow(of: running) }
         }

@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "GridLauncher",
+    name: "HiveLauncher",
     platforms: [.macOS(.v13)],
     targets: [
         .target(name: "GridCore", path: "Sources/GridCore"),
-        .executableTarget(name: "GridLauncher", dependencies: ["GridCore"], path: "Sources/GridLauncher"),
-        .testTarget(name: "GridLauncherTests", dependencies: ["GridCore"], path: "Tests/GridLauncherTests"),
+        .executableTarget(name: "HiveLauncher", dependencies: ["GridCore"], path: "Sources/HiveLauncher"),
+        .testTarget(name: "HiveLauncherTests", dependencies: ["GridCore"], path: "Tests/HiveLauncherTests"),
     ]
 )

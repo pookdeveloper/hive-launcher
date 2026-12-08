@@ -28,8 +28,8 @@ No Accessibility or Screen Recording permission is required.
 Requires macOS 13+ and Swift 5.9+ (Command Line Tools are enough).
 
 ```sh
-./build.sh                 # builds build/GridLauncher.app
-open build/GridLauncher.app
+./build.sh                 # builds build/HiveLauncher.app
+open build/HiveLauncher.app
 swift test                 # navigation tests
 ```
 

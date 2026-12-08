@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "square.grid.3x3", accessibilityDescription: "GridLauncher")
+        item.button?.image = NSImage(systemSymbolName: "square.grid.3x3", accessibilityDescription: "HiveLauncher")
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Window can grow freely; it never shrinks below what the hive needs.
             controller.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: controller)
-            window.title = "GridLauncher"
+            window.title = "HiveLauncher"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(controller.view.fittingSize)
             window.isReleasedWhenClosed = false

@@ -59,6 +59,7 @@ final class AppStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        Self.migrateLegacySettings(into: defaults)
         let rows = defaults.integer(forKey: Key.rows)
         let perSide = defaults.integer(forKey: Key.columnsPerSide)
         let disabled = Set((defaults.stringArray(forKey: Key.disabledSlots) ?? []).compactMap(Self.decode))
@@ -86,6 +87,13 @@ final class AppStore: ObservableObject {
             loaded[slot] = LaunchableApp(url: URL(fileURLWithPath: path))
         }
         slots = loaded
+    }
+
+    /// The app was called GridLauncher (bundle id local.gridlauncher) before; carry its settings over once.
+    private static func migrateLegacySettings(into defaults: UserDefaults) {
+        guard defaults.object(forKey: Key.rows) == nil,
+              let legacy = defaults.persistentDomain(forName: "local.gridlauncher") else { return }
+        for (key, value) in legacy { defaults.set(value, forKey: key) }
     }
 
     /// Slot of the last app opened from the switcher, kept across restarts.
