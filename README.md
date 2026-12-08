@@ -23,6 +23,22 @@ Pressing **⇥** again while the hive is open jumps back to the red dot.
 
 No Accessibility or Screen Recording permission is required.
 
+## Install
+
+With [Homebrew](https://brew.sh) (Apple Silicon, macOS 13+):
+
+```sh
+brew tap pookdeveloper/tap
+brew trust pookdeveloper/tap
+brew install --cask hive-launcher
+```
+
+The app is not signed with an Apple Developer ID, so macOS blocks the first launch. Allow it in **System Settings → Privacy & Security → Open Anyway**, or run:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/HiveLauncher.app
+```
+
 ## Build
 
 Requires macOS 13+ and Swift 5.9+ (Command Line Tools are enough).
