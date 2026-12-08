@@ -1,0 +1,152 @@
+import AppKit
+import Carbon.HIToolbox
+import GridCore
+import SwiftUI
+
+final class SwitcherState: ObservableObject {
+    @Published var cursor: Cursor = .home
+}
+
+/// Hive switcher driven while ⌥ is held: ⌥+arrows move, releasing ⌥ (or ⌥Return) opens the app
+/// under the cursor, ⌥Esc cancels, ⌥⇥ again jumps back to the red home dot.
+///
+/// Input never needs keyboard focus: the keys are global Carbon hotkeys registered only while the
+/// switcher is open, and the ⌥ release is detected by polling the modifier state. So the panel never
+/// steals focus, and focus-while-moving can activate other apps without losing the arrows.
+final class Switcher {
+    private let store: AppStore
+    private let state = SwitcherState()
+    private var panel: NSPanel?
+    private var navigationKeys: [HotKey] = []
+    private var releaseTimer: Timer?
+    /// App that was in front when the switcher opened, restored on cancel in focus-while-moving mode.
+    private var previousApp: NSRunningApplication?
+    private var focusedWhileMoving = false
+    /// Pending "snap back to the red dot" after the user stops moving.
+    private var returnHome: DispatchWorkItem?
+
+    init(store: AppStore) {
+        self.store = store
+    }
+
+    private var isOpen: Bool { panel != nil }
+
+    /// Called by the global hotkey (⌥⇥).
+    func trigger() {
+        if isOpen { state.cursor = .home; return }
+        let last = store.lastOpenedSlot.map(Cursor.slot) ?? .home
+        state.cursor = store.startAtHome ? .home : last
+        previousApp = NSWorkspace.shared.frontmostApplication
+        focusedWhileMoving = false
+        open()
+    }
+
+    private func open() {
+        let host = NSHostingView(rootView: SwitcherView(store: store, state: state))
+        let panel = NSPanel(
+            contentRect: NSRect(origin: .zero, size: host.fittingSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false
+        )
+        panel.contentView = host
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.level = .popUpMenu
+        panel.hasShadow = true
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.center()
+        if store.showPanel { panel.orderFrontRegardless() } // blind mode: never shown
+        self.panel = panel
+
+        // Navigation uses the same modifiers as the shortcut; releasing them opens the selection.
+        let shortcut = store.shortcut
+        let mods = shortcut.carbonModifiers
+        navigationKeys = [
+            HotKey(keyCode: kVK_LeftArrow, modifiers: mods) { [weak self] in self?.move(.left) },
+            HotKey(keyCode: kVK_RightArrow, modifiers: mods) { [weak self] in self?.move(.right) },
+            HotKey(keyCode: kVK_UpArrow, modifiers: mods) { [weak self] in self?.move(.up) },
+            HotKey(keyCode: kVK_DownArrow, modifiers: mods) { [weak self] in self?.move(.down) },
+            HotKey(keyCode: kVK_Return, modifiers: mods) { [weak self] in self?.commit() },
+            HotKey(keyCode: kVK_Escape, modifiers: mods) { [weak self] in self?.cancel() },
+        ]
+
+        let held = shortcut.modifierFlags
+        releaseTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            if !NSEvent.modifierFlags.isSuperset(of: held) { self?.commit() }
+        }
+    }
+
+    private func move(_ direction: Direction) {
+        state.cursor = store.layout.move(state.cursor, direction)
+        scheduleReturnHome()
+        guard store.focusWhileMoving, case let .slot(slot) = state.cursor,
+              let app = store.app(at: slot), app.isRunning else { return }
+        focusedWhileMoving = true
+        activate(app, moveMouse: false)
+    }
+
+    /// Restarts the idle timer; when it fires with the switcher still open, the cursor goes home.
+    private func scheduleReturnHome() {
+        returnHome?.cancel()
+        returnHome = nil
+        let delay = store.returnHomeDelayMs
+        guard delay > 0 else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.isOpen else { return }
+            self.state.cursor = .home
+        }
+        returnHome = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay), execute: work)
+    }
+
+    /// Opens the app under the cursor; on home or an empty slot it behaves like cancel.
+    private func commit() {
+        guard isOpen else { return }
+        guard case let .slot(slot) = state.cursor, let app = store.app(at: slot) else { cancel(); return }
+        store.lastOpenedSlot = slot
+        close()
+        activate(app, moveMouse: store.moveMouseToApp)
+    }
+
+    private func cancel() {
+        guard isOpen else { return }
+        close()
+        if focusedWhileMoving, let previousApp { previousApp.activate() }
+    }
+
+    private func close() {
+        releaseTimer?.invalidate()
+        releaseTimer = nil
+        returnHome?.cancel()
+        returnHome = nil
+        navigationKeys = [] // unregisters ⌥+arrows so they work normally in other apps again
+        panel?.orderOut(nil)
+        panel = nil
+    }
+
+    /// Launches the app if needed, otherwise brings it to the front.
+    private func activate(_ app: LaunchableApp, moveMouse: Bool) {
+        NSWorkspace.shared.openApplication(at: app.url, configuration: .init()) { running, error in
+            if let error { NSLog("GridLauncher: failed to open \(app.url.path): \(error)") }
+            guard moveMouse, let running else { return }
+            DispatchQueue.main.async { MouseMover.moveToFrontWindow(of: running) }
+        }
+    }
+}
+
+/// AltTab-style HUD: dark translucent blur, rounded corners, hairline border.
+private struct SwitcherView: View {
+    @ObservedObject var store: AppStore
+    @ObservedObject var state: SwitcherState
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        HiveGridView(store: store, cursor: state.cursor)
+            .padding(22)
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            .environment(\.colorScheme, .dark)
+            .padding(12) // room for the window shadow
+    }
+}
