@@ -30,6 +30,10 @@ _Avoid_: Red dot, start, origin
 Where the selection currently is: home, an aisle stop or a slot.
 _Avoid_: Selection, highlight, focus
 
+**Wall**:
+An edge of the hive (or a run of holes ending at an edge) that the cursor cannot move past; moves into it leave the cursor where it is.
+_Avoid_: Border, limit, bump
+
 **Shortcut**:
 The key combination that opens the hive; its modifiers stay held while the user navigates and releasing them opens the app under the cursor.
 _Avoid_: Hotkey, trigger

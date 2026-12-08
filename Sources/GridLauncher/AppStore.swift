@@ -25,6 +25,8 @@ final class AppStore: ObservableObject {
         static let moveMouseToApp = "moveMouseToApp"
         static let focusWhileMoving = "focusWhileMoving"
         static let returnHomeDelayMs = "returnHomeDelayMs"
+        static let soundMode = "soundMode"
+        static let soundVolume = "soundVolume"
         static let hotKeyCode = "hotKeyCode"
         static let hotKeyModifiers = "hotKeyModifiers"
         static let hotKeyLabel = "hotKeyLabel"
@@ -44,6 +46,10 @@ final class AppStore: ObservableObject {
     @Published var focusWhileMoving: Bool { didSet { save() } }
     /// Idle time after a move before the cursor snaps back to the red dot. 0 disables it.
     @Published var returnHomeDelayMs: Int { didSet { save() } }
+    /// When move sounds play (default: only in blind mode).
+    @Published var soundMode: SoundMode { didSet { save() } }
+    /// Move sound volume, 0...1, relative to the system volume.
+    @Published var soundVolume: Double { didSet { save() } }
     /// Global shortcut that opens the hive; its modifiers are held while navigating.
     @Published var shortcut: Shortcut { didSet { save() } }
     /// Runtime only: the global shortcut is suspended while the settings recorder listens.
@@ -64,6 +70,8 @@ final class AppStore: ObservableObject {
         moveMouseToApp = defaults.bool(forKey: Key.moveMouseToApp)
         focusWhileMoving = defaults.bool(forKey: Key.focusWhileMoving)
         returnHomeDelayMs = max(0, defaults.integer(forKey: Key.returnHomeDelayMs))
+        soundMode = defaults.string(forKey: Key.soundMode).flatMap(SoundMode.init) ?? .blindOnly
+        soundVolume = defaults.object(forKey: Key.soundVolume) as? Double ?? 0.4
         if let code = defaults.object(forKey: Key.hotKeyCode) as? Int,
            let mods = defaults.object(forKey: Key.hotKeyModifiers) as? Int, mods != 0,
            let label = defaults.string(forKey: Key.hotKeyLabel) {
@@ -113,6 +121,8 @@ final class AppStore: ObservableObject {
         defaults.set(moveMouseToApp, forKey: Key.moveMouseToApp)
         defaults.set(focusWhileMoving, forKey: Key.focusWhileMoving)
         defaults.set(returnHomeDelayMs, forKey: Key.returnHomeDelayMs)
+        defaults.set(soundMode.rawValue, forKey: Key.soundMode)
+        defaults.set(soundVolume, forKey: Key.soundVolume)
         defaults.set(shortcut.keyCode, forKey: Key.hotKeyCode)
         defaults.set(shortcut.carbonModifiers, forKey: Key.hotKeyModifiers)
         defaults.set(shortcut.keyLabel, forKey: Key.hotKeyLabel)

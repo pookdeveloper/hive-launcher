@@ -24,6 +24,10 @@ final class Switcher {
     private var focusedWhileMoving = false
     /// Pending "snap back to the red dot" after the user stops moving.
     private var returnHome: DispatchWorkItem?
+    /// Repeats the held arrow at the macOS key-repeat rate until it is released or hits a wall.
+    private var repeatTimer: Timer?
+    private var didRepeat = false
+    private let sounds = SoundPlayer()
 
     init(store: AppStore) {
         self.store = store
@@ -62,11 +66,14 @@ final class Switcher {
         // Navigation uses the same modifiers as the shortcut; releasing them opens the selection.
         let shortcut = store.shortcut
         let mods = shortcut.carbonModifiers
-        navigationKeys = [
-            HotKey(keyCode: kVK_LeftArrow, modifiers: mods) { [weak self] in self?.move(.left) },
-            HotKey(keyCode: kVK_RightArrow, modifiers: mods) { [weak self] in self?.move(.right) },
-            HotKey(keyCode: kVK_UpArrow, modifiers: mods) { [weak self] in self?.move(.up) },
-            HotKey(keyCode: kVK_DownArrow, modifiers: mods) { [weak self] in self?.move(.down) },
+        let arrows: [(Int, Direction)] = [
+            (kVK_LeftArrow, .left), (kVK_RightArrow, .right), (kVK_UpArrow, .up), (kVK_DownArrow, .down),
+        ]
+        navigationKeys = arrows.map { key, direction in
+            HotKey(keyCode: key, modifiers: mods, onRelease: { [weak self] in self?.stopRepeat() }) { [weak self] in
+                self?.startRepeat(direction)
+            }
+        } + [
             HotKey(keyCode: kVK_Return, modifiers: mods) { [weak self] in self?.commit() },
             HotKey(keyCode: kVK_Escape, modifiers: mods) { [weak self] in self?.cancel() },
         ]
@@ -77,10 +84,54 @@ final class Switcher {
         }
     }
 
-    private func move(_ direction: Direction) {
-        state.cursor = store.layout.move(state.cursor, direction)
+    /// Arrow pressed: move once now, then keep moving at the macOS key-repeat rate.
+    private func startRepeat(_ direction: Direction) {
+        stopRepeat()
+        didRepeat = false
+        guard move(direction) != .wall else { return }
+        focusUnderCursor()
+        repeatTimer = Timer.scheduledTimer(withTimeInterval: NSEvent.keyRepeatDelay, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: NSEvent.keyRepeatInterval, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                self.didRepeat = true
+                if self.move(direction) == .wall { self.stopRepeat() }
+            }
+        }
+    }
+
+    /// Arrow released (or a wall reached). Focus was held back while repeating; apply it now.
+    private func stopRepeat() {
+        repeatTimer?.invalidate()
+        repeatTimer = nil
+        if didRepeat {
+            didRepeat = false
+            focusUnderCursor()
+        }
+    }
+
+    /// One step: moves the cursor, plays its sound and restarts the return-home countdown.
+    @discardableResult
+    private func move(_ direction: Direction) -> MoveFeedback {
+        let from = state.cursor
+        state.cursor = store.layout.move(from, direction)
+        let feedback = MoveFeedback(from: from, to: state.cursor) { [store] in store.app(at: $0) != nil }
+        if shouldPlaySounds { sounds.play(feedback, volume: store.soundVolume) }
         scheduleReturnHome()
-        guard store.focusWhileMoving, case let .slot(slot) = state.cursor,
+        return feedback
+    }
+
+    private var shouldPlaySounds: Bool {
+        switch store.soundMode {
+        case .off: return false
+        case .blindOnly: return !store.showPanel
+        case .always: return true
+        }
+    }
+
+    /// Focus-while-moving: bring the running app under the cursor to the front.
+    private func focusUnderCursor() {
+        guard isOpen, store.focusWhileMoving, case let .slot(slot) = state.cursor,
               let app = store.app(at: slot), app.isRunning else { return }
         focusedWhileMoving = true
         activate(app, moveMouse: false)
@@ -120,6 +171,9 @@ final class Switcher {
         releaseTimer = nil
         returnHome?.cancel()
         returnHome = nil
+        repeatTimer?.invalidate()
+        repeatTimer = nil
+        didRepeat = false
         navigationKeys = [] // unregisters ⌥+arrows so they work normally in other apps again
         panel?.orderOut(nil)
         panel = nil

@@ -41,6 +41,19 @@ struct SettingsView: View {
                 Text("ms without moving (0 = never)").foregroundStyle(.secondary)
             }
 
+            HStack(spacing: 12) {
+                Picker("Sounds", selection: $store.soundMode) {
+                    Text("Off").tag(SoundMode.off)
+                    Text("Only in blind mode").tag(SoundMode.blindOnly)
+                    Text("Always").tag(SoundMode.always)
+                }
+                .fixedSize()
+                Slider(value: $store.soundVolume, in: 0...1) { Text("Volume") }
+                    .frame(width: 160)
+                    .disabled(store.soundMode == .off)
+                    .accessibilityValue("\(Int(store.soundVolume * 100)) percent")
+            }
+
             LayoutPicker(layout: $store.layout)
 
             HiveGridView(
