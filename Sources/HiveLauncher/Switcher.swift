@@ -38,7 +38,7 @@ final class Switcher {
     /// Called by the global hotkey (⌥⇥).
     func trigger() {
         if isOpen { state.cursor = .home; return }
-        let last = store.lastOpenedSlot.map(Cursor.slot) ?? .home
+        let last = store.lastOpened ?? .home
         state.cursor = store.startAtHome ? .home : last
         previousApp = NSWorkspace.shared.frontmostApplication
         focusedWhileMoving = false
@@ -131,8 +131,7 @@ final class Switcher {
 
     /// Focus-while-moving: bring the running app under the cursor to the front.
     private func focusUnderCursor() {
-        guard isOpen, store.focusWhileMoving, case let .slot(slot) = state.cursor,
-              let app = store.app(at: slot), app.isRunning else { return }
+        guard isOpen, store.focusWhileMoving, let app = store.app(at: state.cursor), app.isRunning else { return }
         focusedWhileMoving = true
         activate(app, moveMouse: false)
     }
@@ -154,8 +153,8 @@ final class Switcher {
     /// Opens the app under the cursor; on home or an empty slot it behaves like cancel.
     private func commit() {
         guard isOpen else { return }
-        guard case let .slot(slot) = state.cursor, let app = store.app(at: slot) else { cancel(); return }
-        store.lastOpenedSlot = slot
+        guard let app = store.app(at: state.cursor) else { cancel(); return }
+        store.lastOpened = state.cursor
         close()
         activate(app, moveMouse: store.moveMouseToApp)
     }

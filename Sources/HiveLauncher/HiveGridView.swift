@@ -6,8 +6,8 @@ import SwiftUI
 struct HiveGridView: View {
     @ObservedObject var store: AppStore
     var cursor: Cursor?
-    var onSelect: ((Slot) -> Void)?
-    var onClear: ((Slot) -> Void)?
+    var onSelect: ((Cursor) -> Void)?
+    var onClear: ((Cursor) -> Void)?
 
     private static let cell: CGFloat = 104
     private static let spacing: CGFloat = 10
@@ -20,7 +20,12 @@ struct HiveGridView: View {
     static func width(for layout: HiveLayout) -> CGFloat {
         let n = CGFloat(layout.columnsPerSide)
         let block = n * cell + (n - 1) * spacing
-        return 2 * block + homeWidth + 2 * blockGap
+        return 2 * block + aisleWidth(for: layout) + 2 * blockGap
+    }
+
+    /// The aisle is a thin strip for the red dot until an aisle slot is switched on.
+    private static func aisleWidth(for layout: HiveLayout) -> CGFloat {
+        layout.aisleSlots.contains(where: layout.hasAisleSlot) ? cell : homeWidth
     }
 
     var body: some View {
@@ -40,7 +45,7 @@ struct HiveGridView: View {
                     ForEach(columns, id: \.self) { column in
                         let slot = Slot(row: row, column: column)
                         if layout.contains(slot) {
-                            slotView(slot)
+                            slotView(.slot(slot))
                         } else {
                             Color.clear.frame(width: cell, height: cell) // hole keeps its place
                         }
@@ -51,21 +56,18 @@ struct HiveGridView: View {
     }
 
     private func homeColumn(_ layout: HiveLayout) -> some View {
-        // The aisle: one stop per row. Home sits on its row, or centred between rows.
+        // The aisle: home on its row (or centred between rows) and the switched-on aisle slots.
         ZStack {
             VStack(spacing: spacing) {
                 ForEach(0..<layout.rows, id: \.self) { row in
                     ZStack {
                         if row == layout.homeOnRow {
                             homeDot(selected: cursor == .home)
-                        } else {
-                            Circle()
-                                .strokeBorder(Color.white.opacity(0.8), lineWidth: 2)
-                                .frame(width: 22, height: 22)
-                                .opacity(cursor == .aisle(row) ? 1 : 0)
+                        } else if layout.hasAisleSlot(row) {
+                            slotView(.aisle(row))
                         }
                     }
-                    .frame(width: Self.homeWidth, height: cell)
+                    .frame(width: Self.aisleWidth(for: layout), height: cell)
                 }
             }
             if layout.homeIsBetweenRows {
@@ -92,9 +94,9 @@ struct HiveGridView: View {
     }
 
     @ViewBuilder
-    private func slotView(_ slot: Slot) -> some View {
-        let app = store.app(at: slot)
-        let selected = cursor == .slot(slot)
+    private func slotView(_ place: Cursor) -> some View {
+        let app = store.app(at: place)
+        let selected = cursor == place
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         let content = VStack(spacing: 6) {
             if let app {
@@ -137,11 +139,11 @@ struct HiveGridView: View {
 
         if let onSelect {
             content
-                .onTapGesture { onSelect(slot) }
+                .onTapGesture { onSelect(place) }
                 .accessibilityAddTraits(.isButton)
                 .contextMenu {
                     if app != nil, let onClear {
-                        Button("Remove app") { onClear(slot) }
+                        Button("Remove app") { onClear(place) }
                     }
                 }
         } else {

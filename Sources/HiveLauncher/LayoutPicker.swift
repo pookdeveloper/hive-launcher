@@ -27,7 +27,7 @@ struct LayoutPicker: View {
                 block(columns: layout.columnsPerSide..<layout.columns)
             }
 
-            Text("Set the size, then click a box to turn that slot on or off. Click a spot in the middle column to place the red dot (the centre one keeps it centred).")
+            Text("Set the size, then click a box to turn that slot on or off, middle column included. Right-click a middle box to move the red dot there; the small centre spot keeps it centred.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
@@ -47,18 +47,21 @@ struct LayoutPicker: View {
         }
     }
 
-    /// Middle column: one spot per row plus, with even rows, a centre spot between the middle rows.
-    /// Clicking a spot places the red dot there.
+    /// Middle column: the red dot on its row, and an aisle box on every other row (off by default).
+    /// With even rows a centre spot sits between the middle rows. Clicking a box turns it on or off;
+    /// right-click (or clicking a spot) moves the red dot there.
     private var aisleColumn: some View {
         ZStack {
             VStack(spacing: spacing) {
                 ForEach(0..<layout.rows, id: \.self) { row in
-                    homeSpot(isHome: layout.homeOnRow == row, label: "Row \(row + 1)") {
-                        // the natural centre of an odd hive is stored as "centre", not as a fixed row
-                        let centre = layout.rows % 2 == 1 && row == (layout.rows - 1) / 2
-                        layout = layout.placingHome(at: centre ? nil : row)
+                    Group {
+                        if layout.homeOnRow == row {
+                            homeSpot(isHome: true, label: "Row \(row + 1)") {}
+                        } else {
+                            aisleBox(row)
+                        }
                     }
-                    .frame(width: aisle, height: cell)
+                    .frame(width: cell, height: cell)
                 }
             }
             if layout.rows % 2 == 0 {
@@ -67,7 +70,34 @@ struct LayoutPicker: View {
                 }
             }
         }
-        .padding(.horizontal, 2)
+        .padding(.horizontal, 4)
+    }
+
+    private func aisleBox(_ row: Int) -> some View {
+        let enabled = layout.hasAisleSlot(row)
+        return RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .fill(Color.accentColor.opacity(enabled ? 1 : 0.06))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(enabled ? 0 : 0.35), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+            )
+            .frame(width: cell, height: cell)
+            .contentShape(Rectangle())
+            .onTapGesture { layout = layout.togglingAisle(row) }
+            .contextMenu {
+                Button("Put the red dot here") { placeHome(on: row) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Aisle, row \(row + 1)")
+            .accessibilityValue(enabled ? "On" : "Off")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Put the red dot here") { placeHome(on: row) }
+    }
+
+    /// The natural centre of an odd hive is stored as "centre", not as a fixed row.
+    private func placeHome(on row: Int) {
+        let centre = layout.rows % 2 == 1 && row == (layout.rows - 1) / 2
+        layout = layout.placingHome(at: centre ? nil : row)
     }
 
     private func homeSpot(isHome: Bool, label: String, action: @escaping () -> Void) -> some View {

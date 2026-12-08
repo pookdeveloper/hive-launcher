@@ -7,7 +7,7 @@ private func at(_ r: Int, _ c: Int) -> Cursor { .slot(Slot(row: r, column: c)) }
 //  (0,0) (0,1)  a0  (0,2) (0,3)
 //  (1,0) (1,1)  H   (1,2) (1,3)
 //  (2,0) (2,1)  a2  (2,2) (2,3)
-private let odd = HiveLayout(rows: 3, columnsPerSide: 2)
+private let odd = HiveLayout(rows: 3, columnsPerSide: 2, aisleSlots: [0, 2])
 
 // Even rows: home sits BETWEEN the two middle rows.
 //  (0,0) (0,1) (0,2)  a0  (0,3) (0,4) (0,5)
@@ -15,7 +15,7 @@ private let odd = HiveLayout(rows: 3, columnsPerSide: 2)
 //                     H
 //  (2,0) (2,1) (2,2)  a2  (2,3) (2,4) (2,5)
 //  (3,0) (3,1) (3,2)  a3  (3,3) (3,4) (3,5)
-private let even = HiveLayout(rows: 4, columnsPerSide: 3)
+private let even = HiveLayout(rows: 4, columnsPerSide: 3, aisleSlots: [0, 1, 2, 3])
 
 @Test func oddRows_leavingHomeSidewaysEntersTheMiddleRow() {
     #expect(odd.move(.home, .left) == at(1, 1))
@@ -47,7 +47,7 @@ private let even = HiveLayout(rows: 4, columnsPerSide: 3)
 }
 
 // Home placed by the user on row 0 of the aisle.
-private let topHome = HiveLayout(rows: 4, columnsPerSide: 3, homeRow: 0)
+private let topHome = HiveLayout(rows: 4, columnsPerSide: 3, homeRow: 0, aisleSlots: [1, 2, 3])
 
 @Test func placedHomeSitsOnItsRow() {
     #expect(!topHome.homeIsBetweenRows)
@@ -93,7 +93,8 @@ private let topHome = HiveLayout(rows: 4, columnsPerSide: 3, homeRow: 0)
 //  (2,0) (2,1)  a2  (2,2)  ··
 private let holes = HiveLayout(
     rows: 3, columnsPerSide: 2,
-    disabled: [Slot(row: 0, column: 1), Slot(row: 1, column: 2), Slot(row: 2, column: 3)]
+    disabled: [Slot(row: 0, column: 1), Slot(row: 1, column: 2), Slot(row: 2, column: 3)],
+    aisleSlots: [0, 2]
 )
 
 @Test func disabledSlotsAreNotPartOfTheHive() {
@@ -114,4 +115,59 @@ private let holes = HiveLayout(
 
 @Test func aDisabledCursorRestartsFromHome() {
     #expect(holes.move(at(0, 1), .left) == at(1, 1))
+}
+
+// Aisle slots: off (holes) until the user switches them on.
+//  (0,0) (0,1)  ··  (0,2) (0,3)
+//  (1,0) (1,1)  H   (1,2) (1,3)
+//  (2,0) (2,1)  ··  (2,2) (2,3)
+private let plain = HiveLayout(rows: 3, columnsPerSide: 2)
+
+@Test func aisleSlotsAreOffByDefault() {
+    #expect(plain.move(.home, .up) == .home)
+    #expect(plain.move(.home, .down) == .home)
+    #expect(plain.move(at(1, 1), .right) == .home)
+}
+
+@Test func crossingASwitchedOffAisleSlotReachesTheOtherBlock() {
+    #expect(plain.move(at(0, 1), .right) == at(0, 2))
+    #expect(plain.move(at(2, 2), .left) == at(2, 1))
+}
+
+@Test func crossingIntoOnlyHolesStaysPut() {
+    let oneSided = HiveLayout(rows: 3, columnsPerSide: 1, disabled: [Slot(row: 0, column: 1)])
+    #expect(oneSided.move(at(0, 0), .right) == at(0, 0))
+}
+
+@Test func verticalMovesSkipSwitchedOffAisleSlots() {
+    let sparse = HiveLayout(rows: 5, columnsPerSide: 1, aisleSlots: [0])
+    #expect(sparse.move(.home, .up) == .aisle(0))
+    #expect(sparse.move(.aisle(0), .down) == .home)
+    #expect(sparse.move(.home, .down) == .home)
+}
+
+@Test func onlySwitchedOnAisleSlotsAndSlotsCanHoldAnApp() {
+    #expect(odd.canHoldApp(.aisle(0)))
+    #expect(odd.canHoldApp(at(0, 0)))
+    #expect(!odd.canHoldApp(.home))
+    #expect(!plain.canHoldApp(.aisle(0)))
+    #expect(!holes.canHoldApp(at(0, 1)))
+}
+
+@Test func homeRowHasNoAisleSlot() {
+    let onHomeRow = HiveLayout(rows: 3, columnsPerSide: 2, aisleSlots: [1])
+    #expect(!onHomeRow.canHoldApp(.aisle(1)))
+    #expect(onHomeRow.move(.home, .up) == .home)
+}
+
+@Test func aisleSlotsToggleAndSurviveResizingAndHomePlacement() {
+    let on = plain.togglingAisle(0)
+    #expect(on.canHoldApp(.aisle(0)))
+    #expect(!on.togglingAisle(0).canHoldApp(.aisle(0)))
+    #expect(on.resized(rows: 5, columnsPerSide: 3).canHoldApp(.aisle(0)))
+    #expect(on.placingHome(at: 2).canHoldApp(.aisle(0)))
+}
+
+@Test func aSwitchedOffAisleCursorRestartsFromHome() {
+    #expect(plain.move(.aisle(0), .left) == at(1, 1))
 }

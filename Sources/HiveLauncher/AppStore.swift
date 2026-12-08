@@ -18,6 +18,7 @@ final class AppStore: ObservableObject {
         static let columnsPerSide = "hiveColumnsPerSide"
         static let disabledSlots = "hiveDisabledSlots"
         static let homeRow = "hiveHomeRow" // -1 or missing: centre
+        static let aisleSlots = "hiveAisleSlots" // rows whose aisle slot is switched on
         static let slots = "hiveSlots"
         static let startAtHome = "startAtHome"
         static let lastOpenedSlot = "lastOpenedSlot"
@@ -35,7 +36,8 @@ final class AppStore: ObservableObject {
     private let defaults: UserDefaults
 
     @Published var layout: HiveLayout { didSet { save() } }
-    @Published private(set) var slots: [Slot: LaunchableApp] { didSet { save() } }
+    /// Apps by position: slots in the blocks ("r,c") and aisle slots ("a,r").
+    @Published private(set) var slots: [Cursor: LaunchableApp] { didSet { save() } }
     /// true: every shortcut starts on the red dot. false: starts on the last opened app.
     @Published var startAtHome: Bool { didSet { save() } }
     /// false: blind mode, the user navigates the hive from memory with no panel on screen.
@@ -62,10 +64,11 @@ final class AppStore: ObservableObject {
         Self.migrateLegacySettings(into: defaults)
         let rows = defaults.integer(forKey: Key.rows)
         let perSide = defaults.integer(forKey: Key.columnsPerSide)
-        let disabled = Set((defaults.stringArray(forKey: Key.disabledSlots) ?? []).compactMap(Self.decode))
+        let disabled = Set((defaults.stringArray(forKey: Key.disabledSlots) ?? []).compactMap(Self.decodeSlot))
+        let aisleSlots = Set(defaults.array(forKey: Key.aisleSlots) as? [Int] ?? [])
         let homeRow = (defaults.object(forKey: Key.homeRow) as? Int).flatMap { $0 >= 0 ? $0 : nil }
         layout = HiveLayout(rows: rows > 0 ? rows : 3, columnsPerSide: perSide > 0 ? perSide : 2,
-                            disabled: disabled, homeRow: homeRow)
+                            disabled: disabled, homeRow: homeRow, aisleSlots: aisleSlots)
         startAtHome = defaults.object(forKey: Key.startAtHome) as? Bool ?? true
         showPanel = defaults.object(forKey: Key.showPanel) as? Bool ?? true
         moveMouseToApp = defaults.bool(forKey: Key.moveMouseToApp)
@@ -81,10 +84,10 @@ final class AppStore: ObservableObject {
             shortcut = .default
         }
 
-        var loaded: [Slot: LaunchableApp] = [:]
+        var loaded: [Cursor: LaunchableApp] = [:]
         for (key, path) in defaults.dictionary(forKey: Key.slots) as? [String: String] ?? [:] {
-            guard let slot = Self.decode(key), FileManager.default.fileExists(atPath: path) else { continue }
-            loaded[slot] = LaunchableApp(url: URL(fileURLWithPath: path))
+            guard let place = Self.decode(key), FileManager.default.fileExists(atPath: path) else { continue }
+            loaded[place] = LaunchableApp(url: URL(fileURLWithPath: path))
         }
         slots = loaded
     }
@@ -96,27 +99,40 @@ final class AppStore: ObservableObject {
         for (key, value) in legacy { defaults.set(value, forKey: key) }
     }
 
-    /// Slot of the last app opened from the switcher, kept across restarts.
-    var lastOpenedSlot: Slot? {
+    /// Position of the last app opened from the switcher, kept across restarts.
+    var lastOpened: Cursor? {
         get { defaults.string(forKey: Key.lastOpenedSlot).flatMap(Self.decode) }
-        set { defaults.set(newValue.map(Self.encode), forKey: Key.lastOpenedSlot) }
+        set { defaults.set(newValue.flatMap(Self.encode), forKey: Key.lastOpenedSlot) }
     }
 
     private static func encode(_ slot: Slot) -> String { "\(slot.row),\(slot.column)" }
 
-    private static func decode(_ key: String) -> Slot? {
+    private static func encode(_ place: Cursor) -> String? {
+        switch place {
+        case .home: return nil
+        case let .aisle(row): return "a,\(row)"
+        case let .slot(slot): return encode(slot)
+        }
+    }
+
+    private static func decodeSlot(_ key: String) -> Slot? {
         let parts = key.split(separator: ",").compactMap { Int($0) }
         return parts.count == 2 ? Slot(row: parts[0], column: parts[1]) : nil
     }
 
-    var hasVisibleApps: Bool { slots.keys.contains(where: layout.contains) }
-
-    func app(at slot: Slot) -> LaunchableApp? {
-        layout.contains(slot) ? slots[slot] : nil
+    private static func decode(_ key: String) -> Cursor? {
+        if key.hasPrefix("a,") { return Int(key.dropFirst(2)).map(Cursor.aisle) }
+        return decodeSlot(key).map(Cursor.slot)
     }
 
-    func assign(_ url: URL?, to slot: Slot) {
-        slots[slot] = url.map(LaunchableApp.init)
+    var hasVisibleApps: Bool { slots.keys.contains(where: layout.canHoldApp) }
+
+    func app(at place: Cursor) -> LaunchableApp? {
+        layout.canHoldApp(place) ? slots[place] : nil
+    }
+
+    func assign(_ url: URL?, to place: Cursor) {
+        slots[place] = url.map(LaunchableApp.init)
     }
 
     private func save() {
@@ -124,6 +140,7 @@ final class AppStore: ObservableObject {
         defaults.set(layout.columnsPerSide, forKey: Key.columnsPerSide)
         defaults.set(layout.disabled.map(Self.encode), forKey: Key.disabledSlots)
         defaults.set(layout.homeRow ?? -1, forKey: Key.homeRow)
+        defaults.set(layout.aisleSlots.sorted(), forKey: Key.aisleSlots)
         defaults.set(startAtHome, forKey: Key.startAtHome)
         defaults.set(showPanel, forKey: Key.showPanel)
         defaults.set(moveMouseToApp, forKey: Key.moveMouseToApp)
@@ -134,7 +151,9 @@ final class AppStore: ObservableObject {
         defaults.set(shortcut.keyCode, forKey: Key.hotKeyCode)
         defaults.set(shortcut.carbonModifiers, forKey: Key.hotKeyModifiers)
         defaults.set(shortcut.keyLabel, forKey: Key.hotKeyLabel)
-        let encoded = Dictionary(uniqueKeysWithValues: slots.map { (Self.encode($0.key), $0.value.url.path) })
+        let encoded = Dictionary(uniqueKeysWithValues: slots.compactMap { place, app in
+            Self.encode(place).map { ($0, app.url.path) }
+        })
         defaults.set(encoded, forKey: Key.slots)
     }
 }

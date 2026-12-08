@@ -17,8 +17,12 @@ A slot switched off by the user: it keeps its place in the hive but cannot hold 
 _Avoid_: Disabled box, gap
 
 **Aisle**:
-The central column between the two blocks of slots, with one stop per row.
+The central column between the two blocks of slots. It holds home and one aisle slot per other row.
 _Avoid_: Spine, gap, middle column
+
+**Aisle slot**:
+A slot in the aisle, above or below home. Aisle slots are holes until the user switches them on.
+_Avoid_: Aisle stop, middle box
 
 **Home**:
 The reference point the user navigates from, drawn as the red dot in the aisle.
@@ -27,7 +31,7 @@ _Avoid_: Red dot, start, origin
 ## Navigation
 
 **Cursor**:
-Where the selection currently is: home, an aisle stop or a slot.
+Where the selection currently is: home, an aisle slot or a slot.
 _Avoid_: Selection, highlight, focus
 
 **Wall**:

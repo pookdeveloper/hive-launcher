@@ -75,11 +75,11 @@ struct SettingsView: View {
         Binding(get: { store.returnHomeDelayMs }, set: { store.returnHomeDelayMs = min(max($0, 0), 5000) })
     }
 
-    private func pickApp(for slot: Slot) {
+    private func pickApp(for place: Cursor) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        if panel.runModal() == .OK, let url = panel.url { store.assign(url, to: slot) }
+        if panel.runModal() == .OK, let url = panel.url { store.assign(url, to: place) }
     }
 }

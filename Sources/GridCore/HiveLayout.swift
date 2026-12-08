@@ -14,7 +14,7 @@ public struct Slot: Hashable {
     }
 }
 
-/// Where the selection is: the red home dot, a stop in the central aisle, or an app slot.
+/// Where the selection is: the red home dot, an aisle slot, or a slot in one of the blocks.
 public enum Cursor: Hashable {
     case home
     case aisle(Int)
@@ -24,6 +24,7 @@ public enum Cursor: Hashable {
 /// Two blocks of slots separated by a central aisle. The red home dot sits at the exact
 /// centre: on the middle row when rows are odd, between the two middle rows when even.
 /// Disabled slots are holes that keep their place but are skipped when moving.
+/// The aisle has one slot per row (except home's row); aisle slots are holes until switched on.
 /// Edges are walls: there is no wrap-around, so every app keeps a stable spatial position.
 public struct HiveLayout: Equatable {
     public let rows: Int
@@ -31,12 +32,16 @@ public struct HiveLayout: Equatable {
     public let disabled: Set<Slot>
     /// Aisle row chosen by the user for home; nil keeps it at the centre.
     public let homeRow: Int?
+    /// Rows whose aisle slot is switched on.
+    public let aisleSlots: Set<Int>
 
-    public init(rows: Int, columnsPerSide: Int, disabled: Set<Slot> = [], homeRow: Int? = nil) {
+    public init(rows: Int, columnsPerSide: Int, disabled: Set<Slot> = [], homeRow: Int? = nil,
+                aisleSlots: Set<Int> = []) {
         self.rows = max(1, rows)
         self.columnsPerSide = max(1, columnsPerSide)
         self.disabled = disabled
         self.homeRow = homeRow
+        self.aisleSlots = aisleSlots
     }
 
     public var columns: Int { columnsPerSide * 2 }
@@ -52,7 +57,7 @@ public struct HiveLayout: Equatable {
 
     /// Same hive with home moved to `row` (nil: centre).
     public func placingHome(at row: Int?) -> HiveLayout {
-        HiveLayout(rows: rows, columnsPerSide: columnsPerSide, disabled: disabled, homeRow: row)
+        HiveLayout(rows: rows, columnsPerSide: columnsPerSide, disabled: disabled, homeRow: row, aisleSlots: aisleSlots)
     }
 
     /// Whether `slot` is an enabled slot inside the hive.
@@ -64,16 +69,37 @@ public struct HiveLayout: Equatable {
         (0..<rows).contains(slot.row) && (0..<columns).contains(slot.column)
     }
 
+    /// Whether the aisle slot on `row` is switched on (home's row never has one).
+    public func hasAisleSlot(_ row: Int) -> Bool {
+        (0..<rows).contains(row) && row != homeOnRow && aisleSlots.contains(row)
+    }
+
+    /// Whether an app can be placed at `cursor`: an enabled slot or a switched-on aisle slot.
+    public func canHoldApp(_ cursor: Cursor) -> Bool {
+        switch cursor {
+        case .home: return false
+        case let .aisle(row): return hasAisleSlot(row)
+        case let .slot(slot): return contains(slot)
+        }
+    }
+
     /// Same size, with `slot` switched on or off.
     public func toggling(_ slot: Slot) -> HiveLayout {
         var disabled = disabled
         if disabled.remove(slot) == nil { disabled.insert(slot) }
-        return HiveLayout(rows: rows, columnsPerSide: columnsPerSide, disabled: disabled, homeRow: homeRow)
+        return HiveLayout(rows: rows, columnsPerSide: columnsPerSide, disabled: disabled, homeRow: homeRow, aisleSlots: aisleSlots)
     }
 
-    /// Same holes and home placement, new size.
+    /// Same hive, with the aisle slot on `row` switched on or off.
+    public func togglingAisle(_ row: Int) -> HiveLayout {
+        var aisleSlots = aisleSlots
+        if aisleSlots.remove(row) == nil { aisleSlots.insert(row) }
+        return HiveLayout(rows: rows, columnsPerSide: columnsPerSide, disabled: disabled, homeRow: homeRow, aisleSlots: aisleSlots)
+    }
+
+    /// Same holes, aisle slots and home placement, new size.
     public func resized(rows: Int, columnsPerSide: Int) -> HiveLayout {
-        HiveLayout(rows: rows, columnsPerSide: columnsPerSide, disabled: disabled, homeRow: homeRow)
+        HiveLayout(rows: rows, columnsPerSide: columnsPerSide, disabled: disabled, homeRow: homeRow, aisleSlots: aisleSlots)
     }
 
     public func move(_ cursor: Cursor, _ direction: Direction) -> Cursor {
@@ -90,22 +116,30 @@ public struct HiveLayout: Equatable {
                 return stops.indices.contains(next) ? stops[next] : cursor
             case .left, .right:
                 guard let row = aisleRow(of: cursor) else { return cursor }
-                let column = direction == .left ? columnsPerSide - 1 : columnsPerSide
-                return firstEnabled(from: Slot(row: row, column: column), direction) ?? cursor
+                return firstEnabled(from: entry(row: row, direction), direction) ?? cursor
             }
         }
     }
 
-    /// One step from a slot, then keep going over holes; a wall behind the holes means stay put.
+    /// One step from a slot, then keep going over holes (switched-off aisle slots included);
+    /// a wall behind the holes means stay put.
     private func move(_ slot: Slot, _ direction: Direction) -> Cursor {
         var current = slot
         while true {
-            let next = step(current, direction)
-            guard case let .slot(nextSlot) = next else { return next } // reached the aisle
+            var next = step(current, direction)
+            if case let .aisle(row) = next, !hasAisleSlot(row) {
+                next = .slot(entry(row: row, direction)) // switched-off aisle slot: cross to the other block
+            }
+            guard case let .slot(nextSlot) = next else { return next } // reached home or an aisle slot
             if nextSlot == current { return .slot(slot) }              // wall
             if contains(nextSlot) { return next }
             current = nextSlot                                          // hole: keep going
         }
+    }
+
+    /// First slot of the block entered when leaving the aisle on `row` towards `direction`.
+    private func entry(row: Int, _ direction: Direction) -> Slot {
+        Slot(row: row, column: direction == .left ? columnsPerSide - 1 : columnsPerSide)
     }
 
     /// `start` if enabled, otherwise the first enabled slot beyond it in `direction`.
@@ -132,15 +166,22 @@ public struct HiveLayout: Equatable {
         }
     }
 
-    /// The aisle stop level with `row`; on home's row it is home itself.
+    /// The aisle position level with `row`; on home's row it is home itself.
     private func aisle(_ row: Int) -> Cursor {
         row == homeOnRow ? .home : .aisle(row)
     }
 
-    /// Aisle stops from top to bottom, with home at the centre.
+    /// Home and the switched-on aisle slots, from top to bottom.
     private var aisleStops: [Cursor] {
-        var stops = (0..<rows).map(aisle)
-        if homeIsBetweenRows { stops.insert(.home, at: rows / 2) }
+        var stops: [Cursor] = []
+        for row in 0..<rows {
+            if homeIsBetweenRows, row == rows / 2 { stops.append(.home) }
+            if row == homeOnRow {
+                stops.append(.home)
+            } else if hasAisleSlot(row) {
+                stops.append(.aisle(row))
+            }
+        }
         return stops
     }
 
@@ -153,11 +194,11 @@ public struct HiveLayout: Equatable {
         }
     }
 
-    /// Positions that no longer exist (hive shrank, slot disabled) fall back to home.
+    /// Positions that no longer exist (hive shrank, slot switched off) fall back to home.
     private func normalized(_ cursor: Cursor) -> Cursor {
         switch cursor {
         case .home: return .home
-        case let .aisle(row): return (0..<rows).contains(row) ? aisle(row) : .home
+        case let .aisle(row): return hasAisleSlot(row) ? cursor : .home
         case let .slot(slot): return contains(slot) ? cursor : .home
         }
     }
