@@ -72,6 +72,10 @@ swift test                 # navigation tests
 
 The app appears as a grid icon in the menu bar; open **Settings…** to place your apps.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 [MIT](LICENSE)
