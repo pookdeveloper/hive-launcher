@@ -12,6 +12,22 @@ _Avoid_: Grid, panel, bee panel
 A fixed position in the hive that can hold one app, whether or not it currently does.
 _Avoid_: Box, cell, tile
 
+**Item**:
+What a slot opens: an app, a website, a folder, a script, a shortcut or a group.
+_Avoid_: Entry, target
+
+**Group**:
+An item holding a row of other items. The cursor enters it with → and leaves it with ← from its first item.
+_Avoid_: Folder, stack
+
+**Grid**:
+One named hive (layout, items, jump keys), optionally bound to a display. The user keeps several and switches between them.
+_Avoid_: Profile, page
+
+**Jump key**:
+A letter or digit given to a slot; pressing it while the hive is open opens that slot at once.
+_Avoid_: Hotkey, shortcut
+
 **Hole**:
 A slot switched off by the user: it keeps its place in the hive but cannot hold an app and is skipped when moving.
 _Avoid_: Disabled box, gap

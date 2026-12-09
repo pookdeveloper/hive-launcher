@@ -8,8 +8,11 @@ struct HiveGridView: View {
     var cursor: Cursor?
     var onSelect: ((Cursor) -> Void)?
     var onClear: ((Cursor) -> Void)?
-    /// Settings only: an app dragged from the first slot was dropped on the second.
+    /// Settings only: an item dragged from the first slot was dropped on the second.
     var onMove: ((Cursor, Cursor) -> Void)?
+    /// Switcher only: the mouse moved over a slot, or clicked it.
+    var onHover: ((Cursor) -> Void)?
+    var onClick: ((Cursor) -> Void)?
 
     // ObservableObject instead of @State: the Command Line Tools ship without the SwiftUI macro plugin.
     @StateObject private var drop = DropState()
@@ -45,6 +48,7 @@ struct HiveGridView: View {
 
     var body: some View {
         let layout = store.layout
+        let status = AppStatus.snapshot()
         Grid(horizontalSpacing: spacing, verticalSpacing: spacing) {
             // Only the rows and columns that hold enabled slots (or home), so the panel fits the hive.
             ForEach(Array(layout.visibleRows), id: \.self) { row in
@@ -52,7 +56,7 @@ struct HiveGridView: View {
                     ForEach(Array(layout.visibleColumns), id: \.self) { column in
                         let slot = Slot(row: row, column: column)
                         if layout.contains(slot) {
-                            slotView(.slot(slot))
+                            slotView(.slot(slot), status: status)
                         } else {
                             Color.clear.frame(width: cell, height: cell) // hole keeps its place
                         }
@@ -89,42 +93,85 @@ struct HiveGridView: View {
     }
 
     @ViewBuilder
-    private func slotView(_ place: Cursor) -> some View {
-        let app = store.app(at: place)
-        let selected = cursor == place
+    private func slotView(_ place: Cursor, status: AppStatus) -> some View {
+        let item = store.item(at: place)
+        let jumpKey: String? = { if case let .slot(slot) = place { return store.grid.jumpKeys[slot] }; return nil }()
+        let tile = SlotTile(item: item, selected: cursor == place, dropTarget: drop.target == place,
+                            jumpKey: jumpKey, status: status, editable: onSelect != nil, cell: cell)
+
+        if let onSelect {
+            tile
+                .onTapGesture { onSelect(place) }
+                .accessibilityAddTraits(.isButton)
+                .contextMenu { SlotMenu(store: store, place: place, onClear: onClear) }
+                .modifier(SlotDragAndDrop(place: place, canDrag: item != nil, onMove: onMove, dropTarget: $drop.target))
+        } else if onHover != nil || onClick != nil {
+            tile
+                .onHover { inside in if inside { onHover?(place) } }
+                .onTapGesture { onClick?(place) }
+        } else {
+            tile
+        }
+    }
+}
+
+/// One slot: the item's icon and name, its jump key, running state (window count) and Dock badge.
+struct SlotTile: View {
+    let item: SlotItem?
+    let selected: Bool
+    var dropTarget = false
+    var jumpKey: String?
+    var status: AppStatus?
+    var editable = false
+    let cell: CGFloat
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let content = VStack(spacing: 6) {
-            if let app {
-                Image(nsImage: app.icon)
+        let running = item?.runningApp
+        VStack(spacing: 6) {
+            if let item {
+                Image(nsImage: item.icon)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 60, height: 60)
                     .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                    .overlay(alignment: .topTrailing) { badge(running) }
+                    .overlay(alignment: .bottomTrailing) {
+                        if item.isGroup { groupMark }
+                    }
                     .scaleEffect(selected ? 1.08 : 1)
-                Text(app.name)
+                Text(item.name)
                     .font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? .primary : .secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .padding(.horizontal, 6)
-                Circle()
-                    .fill(Color.primary.opacity(app.isRunning ? 0.7 : 0))
-                    .frame(width: 4, height: 4)
-            } else if onSelect != nil {
+                windowDots(status?.windows(of: running))
+            } else if editable {
                 Image(systemName: "plus")
                     .font(.system(size: 18, weight: .light))
                     .foregroundStyle(.tertiary)
             }
         }
         .frame(width: cell, height: cell)
+        .overlay(alignment: .topLeading) {
+            if let jumpKey {
+                Text(jumpKey)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 16, minHeight: 16)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.1)))
+                    .padding(6)
+            }
+        }
         .background {
-            if drop.target == place {
+            if dropTarget {
                 shape.fill(Color.accentColor.opacity(0.25))
                     .overlay(shape.strokeBorder(Color.accentColor, lineWidth: 2))
             } else if selected {
                 shape.fill(Color.white.opacity(0.18))
                     .overlay(shape.strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-            } else if app == nil {
+            } else if item == nil {
                 shape.strokeBorder(Color.primary.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             } else {
                 shape.fill(Color.primary.opacity(0.04))
@@ -132,31 +179,88 @@ struct HiveGridView: View {
         }
         .contentShape(shape)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(app?.name ?? "Empty slot")
+        .accessibilityLabel(accessibilityText(running))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
 
-        if let onSelect {
-            content
-                .onTapGesture { onSelect(place) }
-                .modifier(SlotDragAndDrop(place: place, canDrag: app != nil, onMove: onMove, dropTarget: $drop.target))
-                .accessibilityAddTraits(.isButton)
-                .contextMenu {
-                    if case let .slot(slot) = place {
-                        if store.layout.homeSlot == slot {
-                            Button("Remove the red dot") { store.layout = store.layout.placingHome(at: nil) }
-                        } else {
-                            Button("Put the red dot here") {
-                                store.layout = store.layout.placingHome(at: HomePoint(x: 2 * slot.column + 1, y: 2 * slot.row + 1))
-                            }
-                        }
-                    }
-                    if app != nil, let onClear {
-                        Button("Remove app") { onClear(place) }
-                    }
-                }
-        } else {
-            content
+    /// The Dock badge of a running app (unread count, "•").
+    @ViewBuilder
+    private func badge(_ running: NSRunningApplication?) -> some View {
+        if let running, let name = running.localizedName, let label = status?.badges[name] {
+            Text(label)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .frame(minWidth: 18, minHeight: 18)
+                .background(Capsule().fill(Color.red))
+                .offset(x: 6, y: -6)
         }
+    }
+
+    private var groupMark: some View {
+        Image(systemName: "chevron.right.circle.fill")
+            .font(.system(size: 16))
+            .foregroundStyle(.white, Color.accentColor)
+            .offset(x: 4, y: 4)
+    }
+
+    /// One dot per window (up to three), a number beyond that; a dim dot for a running app with none.
+    @ViewBuilder
+    private func windowDots(_ count: Int?) -> some View {
+        if let count, count > 3 {
+            Text("\(count)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).frame(height: 6)
+        } else {
+            HStack(spacing: 3) {
+                ForEach(0..<max(count ?? 0, 1), id: \.self) { _ in
+                    Circle()
+                        .fill(Color.primary.opacity(count == nil ? 0 : (count == 0 ? 0.3 : 0.7)))
+                        .frame(width: 4, height: 4)
+                }
+            }
+            .frame(height: 6)
+        }
+    }
+
+    private func accessibilityText(_ running: NSRunningApplication?) -> String {
+        guard let item else { return "Empty slot" }
+        var parts = [item.isGroup ? "\(item.name) group" : item.name]
+        if let windows = status?.windows(of: running) { parts.append("\(windows) windows") }
+        if let jumpKey { parts.append("key \(jumpKey)") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// The items of the group under the cursor, shown under the hive; entered with → or a click.
+struct GroupRow: View {
+    @ObservedObject var store: AppStore
+    let cursor: Cursor
+    var onHover: ((Cursor) -> Void)?
+    var onClick: ((Cursor) -> Void)?
+
+    var body: some View {
+        if let (slot, members) = group {
+            let status = AppStatus.snapshot()
+            HStack(spacing: 10) {
+                ForEach(Array(members.enumerated()), id: \.offset) { index, item in
+                    let place = Cursor.inGroup(slot, index)
+                    SlotTile(item: item, selected: cursor == place, status: status, cell: 88)
+                        .onHover { inside in if inside { onHover?(place) } }
+                        .onTapGesture { onClick?(place) }
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.primary.opacity(0.06)))
+        }
+    }
+
+    private var group: (Slot, [SlotItem])? {
+        let slot: Slot
+        switch cursor {
+        case let .slot(s), let .inGroup(s, _): slot = s
+        case .home: return nil
+        }
+        guard case let .group(_, members)? = store.item(at: .slot(slot)), !members.isEmpty else { return nil }
+        return (slot, members)
     }
 }
 

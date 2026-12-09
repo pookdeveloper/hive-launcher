@@ -54,17 +54,19 @@ struct SettingsView: View {
                     .accessibilityValue("\(Int(store.soundVolume * 100)) percent")
             }
 
-            LayoutPicker(layout: $store.layout)
+            GridsSection(store: store)
+
+            LayoutPicker(layout: Binding(get: { store.layout }, set: { store.layout = $0 }))
 
             HiveGridView(
                 store: store,
                 onSelect: pickApp,
                 onClear: { store.assign(nil, to: $0) },
-                onMove: store.moveApp
+                onMove: store.moveItem
             )
             .fixedSize()
 
-            Text("Click a slot to assign an app. Drag an app to another slot to move it (it swaps with an app already there). Right-click a slot to put the red dot on it (that app becomes the default), take the dot off again, or remove its app.")
+            Text("Click a slot to assign an app. Drag an item to another slot to move it (it swaps with one already there). Right-click a slot to add a website, folder, script, shortcut or group, give it a jump key, put the red dot on it (that item becomes the default) or remove it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .frame(width: max(420, HiveGridView.width(for: store.layout)), alignment: .leading)
@@ -81,6 +83,83 @@ struct SettingsView: View {
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        if panel.runModal() == .OK, let url = panel.url { store.assign(url, to: place) }
+        if panel.runModal() == .OK, let url = panel.url { store.assign(.app(path: url.path), to: place) }
+    }
+}
+
+/// Grids: pick the one being edited, add, rename, remove, bind it to a display; export and import them all.
+private struct GridsSection: View {
+    @ObservedObject var store: AppStore
+    // ObservableObject instead of @State: the Command Line Tools ship without the SwiftUI macro plugin.
+    @StateObject private var message = Message()
+
+    private final class Message: ObservableObject {
+        @Published var error: String?
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Picker("Grid", selection: Binding(get: { store.config.current }, set: store.selectGrid)) {
+                    ForEach(Array(store.config.grids.enumerated()), id: \.offset) { index, grid in
+                        Text(grid.name).tag(index)
+                    }
+                }
+                .frame(maxWidth: 220)
+                Button("Rename…") {
+                    if let name = ItemPrompt.text(title: "Rename grid", message: "New name:", placeholder: store.grid.name) {
+                        store.grid.name = name
+                    }
+                }
+                Button("New") { store.addGrid() }
+                Button("Delete") { store.removeCurrentGrid() }
+                    .disabled(store.config.grids.count < 2)
+                Spacer()
+                Button("Export…", action: export)
+                Button("Import…", action: importConfig)
+            }
+            HStack(spacing: 8) {
+                Picker("Use automatically on", selection: Binding(get: { store.grid.display ?? "" },
+                                                                    set: { store.grid.display = $0.isEmpty ? nil : $0 })) {
+                    Text("Any display").tag("")
+                    ForEach(NSScreen.screens.map(\.localizedName), id: \.self) { Text($0).tag($0) }
+                }
+                .frame(maxWidth: 360)
+            }
+            Text("With several grids, press \(store.shortcut.modifierSymbols)Space while the hive is open to switch. A grid bound to a display opens when the mouse is on it.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !WindowCycler.isTrusted(prompt: false) {
+                HStack(spacing: 6) {
+                    Text("Allow Accessibility to cycle an app's windows and show Dock badges.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Allow…") { WindowCycler.isTrusted(prompt: true) }
+                        .controlSize(.small)
+                }
+            }
+            if let error = message.error {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func export() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "HiveLauncher.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try store.exportJSON().write(to: url) } catch { message.error = "Export failed: \(error.localizedDescription)" }
+    }
+
+    private func importConfig() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try store.importJSON(Data(contentsOf: url))
+            message.error = nil
+        } catch {
+            message.error = "That file is not a HiveLauncher configuration."
+        }
     }
 }
