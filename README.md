@@ -2,6 +2,13 @@
 
 A keyboard app switcher for macOS that lives in the menu bar. Every app has a fixed place in a grid (the *hive*), so you reach it from spatial memory instead of scanning a list like ⌘⇥.
 
+<p align="center">
+  <img src="docs/settings.png" width="300" alt="Settings: panel shape editor and the hive with the red dot between two rows of apps">
+  <img src="docs/red-dot-menu.png" width="300" alt="Right-clicking a slot to put the red dot on it">
+  <img src="docs/default-app.png" width="300" alt="The red dot on top of Vivaldi, making it the default app">
+</p>
+<p align="center"><sub>Red dot between the rows · right-click a slot to move it · red dot on an app makes it the default</sub></p>
+
 ## How it works
 
 1. Hold **⌥** and press **⇥**: the hive appears with the cursor on the red dot (home).
@@ -12,7 +19,8 @@ Pressing **⇥** again while the hive is open jumps back to the red dot.
 
 ## Features
 
-- Two blocks of slots split by a central aisle, with the red dot at the centre or on any aisle row you choose.
+- One grid of slots with the red dot anywhere you choose: a corner between four slots, between two slots, on an edge, or on top of an app, which makes that app the default (the cursor starts and returns there).
+- Drag an app in settings to move it to another slot; dropping it on another app swaps them.
 - Panel shape editor: set width and height, then click boxes to turn slots on or off (holes are skipped when moving).
 - Start each time on the red dot or on the last opened app (remembered across restarts).
 - Blind mode: navigate with no panel on screen.

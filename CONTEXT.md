@@ -5,7 +5,7 @@ A keyboard app switcher for macOS where every app lives at a fixed place in a gr
 ## Layout
 
 **Hive**:
-The whole arrangement of slots the user navigates: two blocks of slots separated by the aisle.
+The whole arrangement of slots the user navigates: one grid of slots.
 _Avoid_: Grid, panel, bee panel
 
 **Slot**:
@@ -16,22 +16,18 @@ _Avoid_: Box, cell, tile
 A slot switched off by the user: it keeps its place in the hive but cannot hold an app and is skipped when moving.
 _Avoid_: Disabled box, gap
 
-**Aisle**:
-The central column between the two blocks of slots. It holds home and one aisle slot per other row.
-_Avoid_: Spine, gap, middle column
-
-**Aisle slot**:
-A slot in the aisle, above or below home. Aisle slots are holes until the user switches them on.
-_Avoid_: Aisle stop, middle box
-
 **Home**:
-The reference point the user navigates from, drawn as the red dot in the aisle.
+The reference point the user navigates from, drawn as the red dot anywhere on the hive: where four slot corners meet, between two neighbouring slots, on an outer edge, or on top of a slot. It takes no room, so slots sit right above, below or beside it.
+
+**Default app**:
+The app in the slot under the red dot. When home sits on a slot, going home means going to that slot.
+_Avoid_: Favourite, pinned app
 _Avoid_: Red dot, start, origin
 
 ## Navigation
 
 **Cursor**:
-Where the selection currently is: home, an aisle slot or a slot.
+Where the selection currently is: home or a slot.
 _Avoid_: Selection, highlight, focus
 
 **Wall**:

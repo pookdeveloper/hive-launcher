@@ -2,7 +2,7 @@ import GridCore
 import SwiftUI
 
 /// Panel shape editor: Width and Height set the size, then each box is clicked on or off.
-/// Boxes switched off become holes in the hive. The red dot marks the centre (home).
+/// Boxes switched off become holes in the hive. The red dot (home) sits where four box corners meet.
 struct LayoutPicker: View {
     @Binding var layout: HiveLayout
 
@@ -10,24 +10,21 @@ struct LayoutPicker: View {
     private let maxColumns = 16
     private let cell: CGFloat = 20
     private let spacing: CGFloat = 3
-    private let aisle: CGFloat = 12
+    private let spot: CGFloat = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Panel shape").font(.headline)
                 Spacer()
-                sizeField("Width", value: width, range: 2...maxColumns, step: 2)
+                sizeField("Width", value: width, range: 1...maxColumns, step: 1)
                 sizeField("Height", value: height, range: 1...maxRows, step: 1)
             }
 
-            HStack(spacing: spacing) {
-                block(columns: 0..<layout.columnsPerSide)
-                aisleColumn
-                block(columns: layout.columnsPerSide..<layout.columns)
-            }
+            boxes
+                .overlay(alignment: .topLeading) { homeSpots }
 
-            Text("Set the size, then click a box to turn that slot on or off, middle column included. Right-click a middle box to move the red dot there; the small centre spot keeps it centred.")
+            Text("Set the size, then click a box to turn that slot on or off. Click any small dot between or around the boxes to move the red dot there, or right-click a box to put it on top: that app becomes the default.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
@@ -35,11 +32,11 @@ struct LayoutPicker: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.accentColor.opacity(0.2)))
     }
 
-    private func block(columns: Range<Int>) -> some View {
+    private var boxes: some View {
         VStack(spacing: spacing) {
             ForEach(0..<layout.rows, id: \.self) { row in
                 HStack(spacing: spacing) {
-                    ForEach(columns, id: \.self) { column in
+                    ForEach(0..<layout.columns, id: \.self) { column in
                         box(Slot(row: row, column: column))
                     }
                 }
@@ -47,70 +44,52 @@ struct LayoutPicker: View {
         }
     }
 
-    /// Middle column: the red dot on its row, and an aisle box on every other row (off by default).
-    /// With even rows a centre spot sits between the middle rows. Clicking a box turns it on or off;
-    /// right-click (or clicking a spot) moves the red dot there.
-    private var aisleColumn: some View {
-        ZStack {
-            VStack(spacing: spacing) {
-                ForEach(0..<layout.rows, id: \.self) { row in
-                    Group {
-                        if layout.homeOnRow == row {
-                            homeSpot(isHome: true, label: "Row \(row + 1)") {}
-                        } else {
-                            aisleBox(row)
-                        }
-                    }
-                    .frame(width: cell, height: cell)
-                }
-            }
-            if layout.rows % 2 == 0 {
-                homeSpot(isHome: layout.homeIsBetweenRows, label: "Centre") {
-                    layout = layout.placingHome(at: nil)
-                }
-            }
+    /// A spot on every gap and edge where home can sit; the red one is home.
+    private var homeSpots: some View {
+        ForEach(spotPoints, id: \.self) { point in
+            homeSpot(point)
+                .position(x: offset(point.x, of: layout.columns), y: offset(point.y, of: layout.rows))
         }
-        .padding(.horizontal, 4)
     }
 
-    private func aisleBox(_ row: Int) -> some View {
-        let enabled = layout.hasAisleSlot(row)
-        return RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(Color.accentColor.opacity(enabled ? 1 : 0.06))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(enabled ? 0 : 0.35), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
-            )
-            .frame(width: cell, height: cell)
-            .contentShape(Rectangle())
-            .onTapGesture { layout = layout.togglingAisle(row) }
-            .contextMenu {
-                Button("Put the red dot here") { placeHome(on: row) }
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Aisle, row \(row + 1)")
-            .accessibilityValue(enabled ? "On" : "Off")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: "Put the red dot here") { placeHome(on: row) }
+    private var spotPoints: [HomePoint] {
+        (0...2 * layout.rows).flatMap { y in
+            (0...2 * layout.columns).map { HomePoint(x: $0, y: y) }
+        }
+        .filter { layout.canPlaceHome(at: $0) && !(isInsideBox($0) && layout.home != $0) }
     }
 
-    /// The natural centre of an odd hive is stored as "centre", not as a fixed row.
-    private func placeHome(on row: Int) {
-        let centre = layout.rows % 2 == 1 && row == (layout.rows - 1) / 2
-        layout = layout.placingHome(at: centre ? nil : row)
+    /// Box middles get no spot (a click there toggles the box); right-click the box instead.
+    private func isInsideBox(_ point: HomePoint) -> Bool { point.x % 2 == 1 && point.y % 2 == 1 }
+
+    /// Position of a home coordinate (in half boxes): odd is the middle of a box, even the centre of a gap.
+    private func offset(_ half: Int, of total: Int) -> CGFloat {
+        let length = { (n: Int) in CGFloat(n) * cell + CGFloat(max(n - 1, 0)) * spacing }
+        if half % 2 == 1 { return CGFloat(half / 2) * (cell + spacing) + cell / 2 }
+        let count = half / 2
+        if count <= 0 { return 0 }
+        if count >= total { return length(total) }
+        return length(count) + spacing / 2
     }
 
-    private func homeSpot(isHome: Bool, label: String, action: @escaping () -> Void) -> some View {
-        Circle()
+    private func homeSpot(_ point: HomePoint) -> some View {
+        let isHome = layout.home == point
+        return Circle()
             .fill(isHome ? Color.red : Color.secondary.opacity(0.35))
             .overlay(Circle().stroke(Color.white, lineWidth: isHome ? 1.5 : 0))
-            .frame(width: isHome ? 9 : 5, height: isHome ? 9 : 5)
-            .frame(width: aisle, height: aisle)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: action)
+            .frame(width: isHome ? 9 : 4, height: isHome ? 9 : 4)
+            .frame(width: spot, height: spot)
+            .contentShape(Circle())
+            .onTapGesture { placeHome(at: point) }
             .accessibilityElement()
-            .accessibilityLabel("Red dot position: \(label)")
+            .accessibilityLabel("Red dot position \(point.x), \(point.y)")
             .accessibilityAddTraits(isHome ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// The centre is stored as "centre", not as a fixed point, so it follows resizing.
+    private func placeHome(at point: HomePoint) {
+        let centre = HiveLayout(rows: layout.rows, columns: layout.columns).home
+        layout = layout.placingHome(at: point == centre ? nil : point)
     }
 
     private func box(_ slot: Slot) -> some View {
@@ -120,27 +99,30 @@ struct LayoutPicker: View {
             .frame(width: cell, height: cell)
             .contentShape(Rectangle())
             .onTapGesture { layout = layout.toggling(slot) }
+            .contextMenu {
+                if layout.homeSlot == slot {
+                    Button("Remove the red dot") { layout = layout.placingHome(at: nil) }
+                } else {
+                    Button("Put the red dot here") { placeHome(at: HomePoint(x: 2 * slot.column + 1, y: 2 * slot.row + 1)) }
+                }
+            }
             .accessibilityElement()
             .accessibilityLabel("Row \(slot.row + 1), column \(slot.column + 1)")
             .accessibilityValue(enabled ? "On" : "Off")
             .accessibilityAddTraits(.isButton)
     }
 
-    /// Total columns. Odd values round up so both sides of the red dot stay equal.
     private var width: Binding<Int> {
         Binding(
             get: { layout.columns },
-            set: { value in
-                let columns = min(max(value, 2), maxColumns)
-                layout = layout.resized(rows: layout.rows, columnsPerSide: (columns + 1) / 2)
-            }
+            set: { layout = layout.resized(rows: layout.rows, columns: min(max($0, 1), maxColumns)) }
         )
     }
 
     private var height: Binding<Int> {
         Binding(
             get: { layout.rows },
-            set: { layout = layout.resized(rows: min(max($0, 1), maxRows), columnsPerSide: layout.columnsPerSide) }
+            set: { layout = layout.resized(rows: min(max($0, 1), maxRows), columns: layout.columns) }
         )
     }
 

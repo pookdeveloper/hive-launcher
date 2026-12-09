@@ -15,10 +15,11 @@ struct LaunchableApp: Hashable {
 final class AppStore: ObservableObject {
     private enum Key {
         static let rows = "hiveRows"
-        static let columnsPerSide = "hiveColumnsPerSide"
+        static let columns = "hiveColumns"
+        static let columnsPerSide = "hiveColumnsPerSide" // before odd widths: half the columns
         static let disabledSlots = "hiveDisabledSlots"
-        static let homeRow = "hiveHomeRow" // -1 or missing: centre
-        static let aisleSlots = "hiveAisleSlots" // rows whose aisle slot is switched on
+        static let homeX = "hiveHomeX" // -1 or missing: centre
+        static let homeY = "hiveHomeY"
         static let slots = "hiveSlots"
         static let startAtHome = "startAtHome"
         static let lastOpenedSlot = "lastOpenedSlot"
@@ -36,7 +37,7 @@ final class AppStore: ObservableObject {
     private let defaults: UserDefaults
 
     @Published var layout: HiveLayout { didSet { save() } }
-    /// Apps by position: slots in the blocks ("r,c") and aisle slots ("a,r").
+    /// Apps by slot ("r,c").
     @Published private(set) var slots: [Cursor: LaunchableApp] { didSet { save() } }
     /// true: every shortcut starts on the red dot. false: starts on the last opened app.
     @Published var startAtHome: Bool { didSet { save() } }
@@ -63,12 +64,17 @@ final class AppStore: ObservableObject {
         self.defaults = defaults
         Self.migrateLegacySettings(into: defaults)
         let rows = defaults.integer(forKey: Key.rows)
-        let perSide = defaults.integer(forKey: Key.columnsPerSide)
+        let columns = defaults.integer(forKey: Key.columns)
+        let legacyColumns = defaults.integer(forKey: Key.columnsPerSide) * 2
         let disabled = Set((defaults.stringArray(forKey: Key.disabledSlots) ?? []).compactMap(Self.decodeSlot))
-        let aisleSlots = Set(defaults.array(forKey: Key.aisleSlots) as? [Int] ?? [])
-        let homeRow = (defaults.object(forKey: Key.homeRow) as? Int).flatMap { $0 >= 0 ? $0 : nil }
-        layout = HiveLayout(rows: rows > 0 ? rows : 3, columnsPerSide: perSide > 0 ? perSide : 2,
-                            disabled: disabled, homeRow: homeRow, aisleSlots: aisleSlots)
+        var home: HomePoint?
+        if let x = defaults.object(forKey: Key.homeX) as? Int, let y = defaults.object(forKey: Key.homeY) as? Int,
+           x >= 0, y >= 0 {
+            home = HomePoint(x: x, y: y)
+        }
+        layout = HiveLayout(rows: rows > 0 ? rows : 3,
+                            columns: columns > 0 ? columns : (legacyColumns > 0 ? legacyColumns : 4),
+                            disabled: disabled, placedHome: home)
         startAtHome = defaults.object(forKey: Key.startAtHome) as? Bool ?? true
         showPanel = defaults.object(forKey: Key.showPanel) as? Bool ?? true
         moveMouseToApp = defaults.bool(forKey: Key.moveMouseToApp)
@@ -110,7 +116,6 @@ final class AppStore: ObservableObject {
     private static func encode(_ place: Cursor) -> String? {
         switch place {
         case .home: return nil
-        case let .aisle(row): return "a,\(row)"
         case let .slot(slot): return encode(slot)
         }
     }
@@ -121,8 +126,7 @@ final class AppStore: ObservableObject {
     }
 
     private static func decode(_ key: String) -> Cursor? {
-        if key.hasPrefix("a,") { return Int(key.dropFirst(2)).map(Cursor.aisle) }
-        return decodeSlot(key).map(Cursor.slot)
+        decodeSlot(key).map(Cursor.slot)
     }
 
     var hasVisibleApps: Bool { slots.keys.contains(where: layout.canHoldApp) }
@@ -135,12 +139,21 @@ final class AppStore: ObservableObject {
         slots[place] = url.map(LaunchableApp.init)
     }
 
+    /// Moves the app at `source` to `target`; an app already at `target` takes `source`'s place.
+    func moveApp(from source: Cursor, to target: Cursor) {
+        guard source != target, layout.canHoldApp(target), let app = app(at: source) else { return }
+        var slots = slots
+        slots[source] = slots[target]
+        slots[target] = app
+        self.slots = slots // one change, one save
+    }
+
     private func save() {
         defaults.set(layout.rows, forKey: Key.rows)
-        defaults.set(layout.columnsPerSide, forKey: Key.columnsPerSide)
+        defaults.set(layout.columns, forKey: Key.columns)
         defaults.set(layout.disabled.map(Self.encode), forKey: Key.disabledSlots)
-        defaults.set(layout.homeRow ?? -1, forKey: Key.homeRow)
-        defaults.set(layout.aisleSlots.sorted(), forKey: Key.aisleSlots)
+        defaults.set(layout.placedHome?.x ?? -1, forKey: Key.homeX)
+        defaults.set(layout.placedHome?.y ?? -1, forKey: Key.homeY)
         defaults.set(startAtHome, forKey: Key.startAtHome)
         defaults.set(showPanel, forKey: Key.showPanel)
         defaults.set(moveMouseToApp, forKey: Key.moveMouseToApp)

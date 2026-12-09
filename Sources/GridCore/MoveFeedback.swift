@@ -5,11 +5,12 @@ public enum MoveFeedback: Equatable {
     case home
     case emptySlot
 
-    /// One feedback per move, by priority: wall, home, empty slot (or empty aisle slot), otherwise a plain step.
-    public init(from: Cursor, to: Cursor, isOccupied: (Cursor) -> Bool) {
+    /// One feedback per move, by priority: wall, home, empty slot, otherwise a plain step.
+    /// `home` is where the cursor goes home: the red dot, or the default slot under it.
+    public init(from: Cursor, to: Cursor, home: Cursor = .home, isOccupied: (Cursor) -> Bool) {
         if from == to {
             self = .wall
-        } else if to == .home {
+        } else if to == home {
             self = .home
         } else if !isOccupied(to) {
             self = .emptySlot

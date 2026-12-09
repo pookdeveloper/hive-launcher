@@ -37,9 +37,9 @@ final class Switcher {
 
     /// Called by the global hotkey (⌥⇥).
     func trigger() {
-        if isOpen { state.cursor = .home; return }
-        let last = store.lastOpened ?? .home
-        state.cursor = store.startAtHome ? .home : last
+        let home = store.layout.homeCursor // the red dot, or the default app under it
+        if isOpen { state.cursor = home; return }
+        state.cursor = store.startAtHome ? home : (store.lastOpened ?? home)
         previousApp = NSWorkspace.shared.frontmostApplication
         focusedWhileMoving = false
         open()
@@ -115,7 +115,9 @@ final class Switcher {
     private func move(_ direction: Direction) -> MoveFeedback {
         let from = state.cursor
         state.cursor = store.layout.move(from, direction)
-        let feedback = MoveFeedback(from: from, to: state.cursor) { [store] in store.app(at: $0) != nil }
+        let feedback = MoveFeedback(from: from, to: state.cursor, home: store.layout.homeCursor) { [store] in
+            store.app(at: $0) != nil
+        }
         if shouldPlaySounds { sounds.play(feedback, volume: store.soundVolume) }
         scheduleReturnHome()
         return feedback
@@ -144,7 +146,7 @@ final class Switcher {
         guard delay > 0 else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isOpen else { return }
-            self.state.cursor = .home
+            self.state.cursor = self.store.layout.homeCursor
         }
         returnHome = work
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay), execute: work)

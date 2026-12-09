@@ -59,11 +59,12 @@ struct SettingsView: View {
             HiveGridView(
                 store: store,
                 onSelect: pickApp,
-                onClear: { store.assign(nil, to: $0) }
+                onClear: { store.assign(nil, to: $0) },
+                onMove: store.moveApp
             )
             .fixedSize()
 
-            Text("Click a slot to assign an app. Right-click an app to remove it.")
+            Text("Click a slot to assign an app. Drag an app to another slot to move it (it swaps with an app already there). Right-click a slot to put the red dot on it (that app becomes the default), take the dot off again, or remove its app.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .frame(width: max(420, HiveGridView.width(for: store.layout)), alignment: .leading)
