@@ -3,7 +3,7 @@ public enum Direction {
 }
 
 /// A fixed position in the hive, counted from the top-left slot.
-public struct Slot: Hashable {
+public struct Slot: Hashable, Codable {
     public let row: Int
     public let column: Int
 
@@ -13,16 +13,17 @@ public struct Slot: Hashable {
     }
 }
 
-/// Where the selection is: the red home dot or a slot.
+/// Where the selection is: the red home dot, a slot, or an item inside the group held by a slot.
 public enum Cursor: Hashable {
     case home
     case slot(Slot)
+    case inGroup(Slot, Int)
 }
 
 /// Where home sits, in half slots from the top-left corner of the hive. An even coordinate is a gap
 /// line between slots (or an outer edge), an odd one the middle of a slot: (4, 4) is a corner where
 /// four slots meet, (3, 2) the gap right under the middle of slot (0, 1), (3, 1) on top of slot (0, 1).
-public struct HomePoint: Hashable {
+public struct HomePoint: Hashable, Codable {
     public let x: Int
     public let y: Int
 
@@ -36,7 +37,7 @@ public struct HomePoint: Hashable {
 /// two neighbouring slots, on an outer edge, or on top of a slot, which makes that slot the default.
 /// The dot takes no room, so slots can sit right above, below or beside it. Disabled slots are holes that keep their place but are skipped
 /// when moving. Edges are walls: there is no wrap-around, so every app keeps a stable spatial position.
-public struct HiveLayout: Equatable {
+public struct HiveLayout: Equatable, Codable {
     public let rows: Int
     public let columns: Int
     public let disabled: Set<Slot>
@@ -135,6 +136,34 @@ public struct HiveLayout: Equatable {
     /// Same holes and home placement, new size.
     public func resized(rows: Int, columns: Int) -> HiveLayout {
         HiveLayout(rows: rows, columns: columns, disabled: disabled, placedHome: placedHome)
+    }
+
+    /// Missing keys take their defaults, and sizes are clamped like in `init`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(rows: try c.decode(Int.self, forKey: .rows),
+                  columns: try c.decode(Int.self, forKey: .columns),
+                  disabled: try c.decodeIfPresent(Set<Slot>.self, forKey: .disabled) ?? [],
+                  placedHome: try c.decodeIfPresent(HomePoint.self, forKey: .placedHome))
+    }
+
+    /// Like `move(_:_:)`, with groups: `groupSizes` gives the item count of each slot holding a group.
+    /// → on a group slot enters its row of items; ← from the first item leaves it; up and down are walls inside.
+    public func move(_ cursor: Cursor, _ direction: Direction, groupSizes: [Slot: Int]) -> Cursor {
+        switch cursor {
+        case let .inGroup(group, index):
+            guard contains(group), let count = groupSizes[group], count > 0 else { return move(.home, direction) }
+            let index = min(index, count - 1)
+            switch direction {
+            case .left: return index == 0 ? .slot(group) : .inGroup(group, index - 1)
+            case .right: return .inGroup(group, min(index + 1, count - 1))
+            case .up, .down: return .inGroup(group, index)
+            }
+        case let .slot(slot) where direction == .right && contains(slot) && (groupSizes[slot] ?? 0) > 0:
+            return .inGroup(slot, 0)
+        default:
+            return move(cursor, direction)
+        }
     }
 
     public func move(_ cursor: Cursor, _ direction: Direction) -> Cursor {

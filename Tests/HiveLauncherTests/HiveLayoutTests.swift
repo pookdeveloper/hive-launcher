@@ -209,3 +209,28 @@ private let holes = HiveLayout(
     #expect(none.visibleRows == 0...1)
     #expect(none.visibleColumns == 0...2)
 }
+
+// Groups: → on a group slot enters its row of items, ← from the first item leaves it.
+private let groups: [Slot: Int] = [Slot(row: 1, column: 1): 3]
+
+@Test func rightOnAGroupEntersIt() {
+    #expect(even.move(at(1, 1), .right, groupSizes: groups) == .inGroup(Slot(row: 1, column: 1), 0))
+    #expect(even.move(at(1, 0), .right, groupSizes: groups) == at(1, 1))
+}
+
+@Test func insideAGroupLeftAndRightWalkItsItems() {
+    let group = Slot(row: 1, column: 1)
+    #expect(even.move(.inGroup(group, 0), .right, groupSizes: groups) == .inGroup(group, 1))
+    #expect(even.move(.inGroup(group, 2), .right, groupSizes: groups) == .inGroup(group, 2))
+    #expect(even.move(.inGroup(group, 1), .left, groupSizes: groups) == .inGroup(group, 0))
+    #expect(even.move(.inGroup(group, 0), .left, groupSizes: groups) == at(1, 1))
+}
+
+@Test func upAndDownInsideAGroupAreWalls() {
+    let group = Slot(row: 1, column: 1)
+    #expect(even.move(.inGroup(group, 1), .up, groupSizes: groups) == .inGroup(group, 1))
+}
+
+@Test func aGroupCursorWhoseGroupIsGoneRestartsFromHome() {
+    #expect(even.move(.inGroup(Slot(row: 0, column: 0), 0), .right, groupSizes: groups) == at(1, 2))
+}
