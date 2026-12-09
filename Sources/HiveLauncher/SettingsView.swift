@@ -99,13 +99,14 @@ private struct GridsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Picker("Grid", selection: Binding(get: { store.config.current }, set: store.selectGrid)) {
-                    ForEach(Array(store.config.grids.enumerated()), id: \.offset) { index, grid in
-                        Text(grid.name).tag(index)
-                    }
+            // The picker gets its own row so long grid names are never squeezed by the buttons.
+            Picker("Grid", selection: Binding(get: { store.config.current }, set: store.selectGrid)) {
+                ForEach(Array(store.config.grids.enumerated()), id: \.offset) { index, grid in
+                    Text(grid.name).tag(index)
                 }
-                .frame(maxWidth: 220)
+            }
+            .fixedSize()
+            HStack(spacing: 8) {
                 Button("Rename…") {
                     if let name = ItemPrompt.text(title: "Rename grid", message: "New name:", placeholder: store.grid.name) {
                         store.grid.name = name
@@ -124,7 +125,7 @@ private struct GridsSection: View {
                     Text("Any display").tag("")
                     ForEach(NSScreen.screens.map(\.localizedName), id: \.self) { Text($0).tag($0) }
                 }
-                .frame(maxWidth: 360)
+                .fixedSize()
             }
             Text("With several grids, press \(store.shortcut.modifierSymbols)Space while the hive is open to switch. A grid bound to a display opens when the mouse is on it.")
                 .font(.caption).foregroundStyle(.secondary)
