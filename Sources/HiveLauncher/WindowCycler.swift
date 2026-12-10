@@ -10,6 +10,15 @@ enum WindowCycler {
         return AXIsProcessTrustedWithOptions([key: prompt] as CFDictionary)
     }
 
+    /// macOS shows its prompt only once per app identity, and every unsigned build is a new identity
+    /// whose old entry silently stops working, so also open the Accessibility pane itself.
+    static func requestAccess() {
+        isTrusted(prompt: true)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     /// Raises the app's backmost window, so repeating it walks through all of them.
     /// Returns false when there is nothing to cycle (one window, no permission).
     @discardableResult
