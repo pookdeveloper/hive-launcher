@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Cycle mode: pressing the shortcut key again moves to the next item, like ⌃⇥, wrapping around (Settings → Pressing ⇥ again).
+
 ## 0.2.0
 
 ### Red dot

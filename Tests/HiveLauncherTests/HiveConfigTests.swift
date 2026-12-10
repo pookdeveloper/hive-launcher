@@ -76,3 +76,22 @@ private let work = HiveGrid(
     #expect(work.item(at: .slot(slot(1, 2))) == nil) // hole
     #expect(work.item(at: .home) == nil)
 }
+
+@Test func nextItemCyclesThroughFilledSlotsInReadingOrderAndWraps() {
+    #expect(work.nextItem(after: .home) == .slot(slot(0, 0)))
+    #expect(work.nextItem(after: .slot(slot(0, 1))) == .slot(slot(0, 2)))
+    #expect(work.nextItem(after: .slot(slot(0, 2))) == .slot(slot(1, 0)))
+    #expect(work.nextItem(after: .slot(slot(1, 1))) == .slot(slot(0, 0)))
+    #expect(work.nextItem(after: .inGroup(slot(1, 1), 1)) == .slot(slot(0, 0)))
+}
+
+@Test func nextItemSkipsEmptySlotsAndHoles() {
+    var grid = HiveGrid(name: "Sparse", layout: HiveLayout(rows: 2, columns: 3, disabled: [slot(0, 1)]))
+    grid.items = [slot(0, 0): .url("https://a.com"), slot(0, 1): .url("https://hole.com"), slot(1, 2): .url("https://b.com")]
+    #expect(grid.nextItem(after: .slot(slot(0, 0))) == .slot(slot(1, 2)))
+    #expect(grid.nextItem(after: .slot(slot(1, 2))) == .slot(slot(0, 0)))
+}
+
+@Test func nextItemStaysPutOnAnEmptyGrid() {
+    #expect(HiveGrid(name: "Empty").nextItem(after: .home) == .home)
+}

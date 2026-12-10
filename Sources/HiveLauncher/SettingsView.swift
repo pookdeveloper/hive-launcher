@@ -10,13 +10,19 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             ShortcutRecorder(store: store)
 
-            Text("Hold \(store.shortcut.modifierSymbols) and press \(store.shortcut.keyLabel), move with the arrows, release \(store.shortcut.modifierSymbols) to open. Press \(store.shortcut.keyLabel) again to return to the red dot, Esc to cancel.")
+            Text("Hold \(store.shortcut.modifierSymbols) and press \(store.shortcut.keyLabel), move with the arrows, release \(store.shortcut.modifierSymbols) to open, Esc to cancel.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Picker("When the shortcut opens, start on", selection: $store.startAtHome) {
                 Text("The red dot").tag(true)
                 Text("The last opened app").tag(false)
+            }
+            .pickerStyle(.radioGroup)
+
+            Picker("Pressing \(store.shortcut.keyLabel) again", selection: $store.cycleOnRepeat) {
+                Text("Returns to the red dot").tag(false)
+                Text("Moves to the next item, like ⌃⇥ (wraps around)").tag(true)
             }
             .pickerStyle(.radioGroup)
 

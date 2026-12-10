@@ -52,6 +52,21 @@ public struct HiveGrid: Equatable, Codable {
         return sizes
     }
 
+    /// The next filled enabled slot after `cursor` in reading order (row by row, left to right),
+    /// wrapping to the first one: the ⌃⇥-style cycle. Home and items inside a group start from their
+    /// slot; with no item at all the cursor stays where it is.
+    public func nextItem(after cursor: Cursor) -> Cursor {
+        let filled = items.keys.filter(layout.contains).sorted { ($0.row, $0.column) < ($1.row, $1.column) }
+        guard let first = filled.first else { return cursor }
+        let current: Slot
+        switch cursor {
+        case .home: return .slot(first)
+        case let .slot(slot), let .inGroup(slot, _): current = slot
+        }
+        let next = filled.first { ($0.row, $0.column) > (current.row, current.column) } ?? first
+        return .slot(next)
+    }
+
     /// What the cursor is on: an item in an enabled slot or inside a group; nil for home, holes and empty slots.
     public func item(at cursor: Cursor) -> SlotItem? {
         switch cursor {
