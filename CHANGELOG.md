@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Cycle mode: pressing the shortcut key again moves to the next item, like ⌃⇥, wrapping around (Settings → Pressing ⇥ again).
 
