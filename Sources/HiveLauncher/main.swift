@@ -42,13 +42,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let controller = NSHostingController(rootView: SettingsView(store: store))
-            // Window can grow freely; it never shrinks below what the hive needs.
+            let controller = NSHostingController(rootView: SettingsWindowContent(store: store))
+            // Window can grow freely; it never gets narrower than the hive needs, and scrolls vertically.
             controller.sizingOptions = [.minSize]
             let window = NSWindow(contentViewController: controller)
             window.title = "HiveLauncher"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(controller.view.fittingSize)
+            // Open at the full settings height, but never taller than the screen (the title bar included).
+            let ideal = NSHostingView(rootView: SettingsView(store: store)).fittingSize
+            let screenHeight = (NSScreen.main?.visibleFrame.height ?? 800) - 40
+            window.setContentSize(NSSize(width: ideal.width, height: min(ideal.height, screenHeight)))
             window.isReleasedWhenClosed = false
             settingsWindow = window
         }

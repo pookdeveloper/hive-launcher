@@ -3,6 +3,16 @@ import GridCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Settings inside a vertical scroll view, so a window shorter than the settings still reaches the top.
+struct SettingsWindowContent: View {
+    @ObservedObject var store: AppStore
+
+    var body: some View {
+        ScrollView(.vertical) { SettingsView(store: store) }
+            .frame(minWidth: max(420, HiveGridView.width(for: store.layout)) + 48, minHeight: 240)
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var store: AppStore
 
@@ -10,19 +20,13 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             ShortcutRecorder(store: store)
 
-            Text("Hold \(store.shortcut.modifierSymbols) and press \(store.shortcut.keyLabel), move with the arrows, release \(store.shortcut.modifierSymbols) to open, Esc to cancel.")
+            Text("Hold \(store.shortcut.modifierSymbols) and press \(store.shortcut.keyLabel), move with the arrows or press \(store.shortcut.keyLabel) again for the next item, release \(store.shortcut.modifierSymbols) to open, Esc to cancel.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Picker("When the shortcut opens, start on", selection: $store.startAtHome) {
                 Text("The red dot").tag(true)
                 Text("The last opened app").tag(false)
-            }
-            .pickerStyle(.radioGroup)
-
-            Picker("Pressing \(store.shortcut.keyLabel) again", selection: $store.cycleOnRepeat) {
-                Text("Returns to the red dot").tag(false)
-                Text("Moves to the next item, like ⌃⇥ (wraps around)").tag(true)
             }
             .pickerStyle(.radioGroup)
 
@@ -136,12 +140,16 @@ private struct GridsSection: View {
             Text("With several grids, press \(store.shortcut.modifierSymbols)Space while the hive is open to switch. A grid bound to a display opens when the mouse is on it.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if !WindowCycler.isTrusted(prompt: false) {
-                HStack(spacing: 6) {
-                    Text("Allow Accessibility to cycle an app's windows and show Dock badges.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Allow…") { WindowCycler.isTrusted(prompt: true) }
-                        .controlSize(.small)
+            // Re-checked every second so the hint goes away as soon as access is granted.
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                if !WindowCycler.isTrusted(prompt: false) {
+                    HStack(spacing: 6) {
+                        Text("Allow Accessibility to cycle an app's windows and show Dock badges. If HiveLauncher is already listed (from an older version), remove it with − and add it again.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Allow…") { WindowCycler.requestAccess() }
+                            .controlSize(.small)
+                    }
                 }
             }
             if let error = message.error {
