@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Builds HiveLauncher.app (menu bar app) and a release zip into ./build
-# Usage: ./build.sh [version]   (default 0.3.0)
+# Usage: ./build.sh [version]   (default 0.3.1)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="${1:-0.3.0}"
+VERSION="${1:-0.3.1}"
 swift build -c release
 APP=build/HiveLauncher.app
 rm -rf "$APP"

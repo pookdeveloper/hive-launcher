@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- ⇥ again always moves to the next item while the hive is open (no setting needed).
+- The settings window fits the screen and scrolls, so the top (Shortcut and the other options) is never cut off.
+- "Allow…" now opens the Accessibility settings, explains how to re-add HiveLauncher after an update, and the hint disappears once access is granted.
+
 ## 0.3.0
 
 - Cycle mode: pressing the shortcut key again moves to the next item, like ⌃⇥, wrapping around (Settings → Pressing ⇥ again).
