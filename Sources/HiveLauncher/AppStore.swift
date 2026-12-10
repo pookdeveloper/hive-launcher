@@ -16,7 +16,6 @@ final class AppStore: ObservableObject {
         static let slots = "hiveSlots"
 
         static let startAtHome = "startAtHome"
-        static let cycleOnRepeat = "cycleOnRepeat"
         static let lastOpenedSlot = "lastOpenedSlot"
         static let showPanel = "showPanel"
         static let moveMouseToApp = "moveMouseToApp"
@@ -35,8 +34,6 @@ final class AppStore: ObservableObject {
     @Published var config: HiveConfig { didSet { save() } }
     /// true: every shortcut starts on the red dot. false: starts on the last opened item.
     @Published var startAtHome: Bool { didSet { save() } }
-    /// true: pressing the shortcut key again moves to the next item, like ⌃⇥. false: back to the red dot.
-    @Published var cycleOnRepeat: Bool { didSet { save() } }
     /// false: blind mode, the user navigates the hive from memory with no panel on screen.
     @Published var showPanel: Bool { didSet { save() } }
     /// Warp the mouse pointer to the centre of the opened app's front window.
@@ -61,7 +58,6 @@ final class AppStore: ObservableObject {
         Self.migrateLegacySettings(into: defaults)
         config = Self.loadConfig(from: defaults)
         startAtHome = defaults.object(forKey: Key.startAtHome) as? Bool ?? true
-        cycleOnRepeat = defaults.bool(forKey: Key.cycleOnRepeat)
         showPanel = defaults.object(forKey: Key.showPanel) as? Bool ?? true
         moveMouseToApp = defaults.bool(forKey: Key.moveMouseToApp)
         focusWhileMoving = defaults.bool(forKey: Key.focusWhileMoving)
@@ -192,7 +188,6 @@ final class AppStore: ObservableObject {
     private func save() {
         if let data = try? config.json() { defaults.set(data, forKey: Key.config) }
         defaults.set(startAtHome, forKey: Key.startAtHome)
-        defaults.set(cycleOnRepeat, forKey: Key.cycleOnRepeat)
         defaults.set(showPanel, forKey: Key.showPanel)
         defaults.set(moveMouseToApp, forKey: Key.moveMouseToApp)
         defaults.set(focusWhileMoving, forKey: Key.focusWhileMoving)

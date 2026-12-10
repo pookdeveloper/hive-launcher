@@ -8,7 +8,7 @@ final class SwitcherState: ObservableObject {
 }
 
 /// Hive switcher driven while ⌥ is held: ⌥+arrows move, releasing ⌥ (or ⌥Return) opens the item
-/// under the cursor, ⌥Esc cancels, ⌥⇥ again jumps back to the red home dot (or cycles to the next item), ⌥Space switches grid and
+/// under the cursor, ⌥Esc cancels, ⌥⇥ again moves to the next item, ⌥Space switches grid and
 /// ⌥+a slot's jump key opens that slot at once. The mouse works too: hover moves, click opens.
 ///
 /// Input never needs keyboard focus: the keys are global Carbon hotkeys registered only while the
@@ -39,13 +39,9 @@ final class Switcher {
 
     private var isOpen: Bool { panel != nil }
 
-    /// Called by the global hotkey (⌥⇥). While open, pressing it again cycles to the next item
-    /// (⌃⇥-style) or jumps back to the red dot, as chosen in settings.
+    /// Called by the global hotkey (⌥⇥). While open, pressing it again moves to the next item (⌃⇥-style).
     func trigger() {
-        if isOpen {
-            if store.cycleOnRepeat { cycleToNextItem() } else { state.cursor = store.layout.homeCursor; fitPanel() }
-            return
-        }
+        if isOpen { cycleToNextItem(); return }
         // A grid bound to the display under the mouse takes over; otherwise the current grid stays.
         screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         store.selectGrid(store.config.gridIndex(forDisplay: screen?.localizedName))
@@ -186,7 +182,7 @@ final class Switcher {
         }
     }
 
-    /// ⌥⇥ again in cycle mode: the next filled slot in reading order, wrapping around.
+    /// ⌥⇥ again: the next filled slot in reading order, wrapping around.
     private func cycleToNextItem() {
         let from = state.cursor
         state.cursor = store.grid.nextItem(after: from)

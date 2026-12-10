@@ -15,7 +15,7 @@ A keyboard app switcher for macOS that lives in the menu bar. Every app has a fi
 2. Keep **⌥** held and move with the **arrows**.
 3. Release **⌥** to open (or bring to front) the app under the cursor. **⌥Esc** cancels.
 
-Pressing **⇥** again while the hive is open jumps back to the red dot, or, with *Pressing ⇥ again → Moves to the next item* in settings, cycles through the filled slots like **⌃⇥** (row by row, wrapping around).
+Pressing **⇥** again while the hive is open moves to the next item, like **⌃⇥** (row by row, wrapping around).
 
 While **⌥** is held you can also:
 
